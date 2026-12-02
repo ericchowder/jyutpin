@@ -263,13 +263,18 @@ $('#voiceHint').textContent=!voices.length?'No Chinese voices found yet. On iPho
 try{speechSynthesis.onvoiceschanged=loadVoices}catch{}
 
 /* ---------- store: your Cloudflare account, with an offline copy on each device ---------- */
-const S={words:new Map(lsGet('jp.words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{}},lsGet('jp.stats',{})),mode:'ready'};
-let outbox=lsGet('jp.outbox',[]),flushing=false,kickT,syncState='';
-function saveLocal(){lsSet('jp.words',[...S.words.values()]);lsSet('jp.stats',S.stats);lsSet('jp.outbox',outbox)}
-const SYNC={ok:['Synced',''],saving:['Saving…',''],offline:['Offline · saved here','Changes are kept on this device and sync when you are back online.'],signin:['Sign in again','Your sign-in expired. Tap to sign in; nothing is lost.'],noaccess:['Login not set up','Turn on Cloudflare Access for this Worker so your words can be saved to your account.']};
+// Guest mode: a device that has never signed in uses its own keys (jp.g.*), gets a read-only
+// copy of the word list from /library.json and keeps its progress on the device only.
+// Devices that already hold account data (from before guest mode existed) count as signed in.
+if(!lsGet('jp.acct',false)&&(localStorage.getItem('jp.words')||localStorage.getItem('jp.outbox')))lsSet('jp.acct',true);
+const guest=!lsGet('jp.acct',false),K=guest?'jp.g.':'jp.';
+const S={words:new Map(lsGet(K+'words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{}},lsGet(K+'stats',{})),mode:'ready'};
+let outbox=guest?[]:lsGet('jp.outbox',[]),flushing=false,kickT,syncState='';
+function saveLocal(){lsSet(K+'words',[...S.words.values()]);lsSet(K+'stats',S.stats);if(!guest)lsSet('jp.outbox',outbox)}
+const SYNC={guest:['Guest · Sign in','You’re using a copy of the shared word list. Your progress is kept on this device only. Tap to sign in and sync.'],ok:['Synced',''],saving:['Saving…',''],offline:['Offline · saved here','Changes are kept on this device and sync when you are back online.'],signin:['Sign in again','Your sign-in expired. Tap to sign in; nothing is lost.'],noaccess:['Login not set up','Turn on Cloudflare Access for this Worker so your words can be saved to your account.']};
 function setSync(st){syncState=st;const b=$('#sync');if(!b)return;b.textContent=SYNC[st][0];b.title=SYNC[st][1];b.dataset.s=st;renderNote()}
 function renderNote(){const n=$('#storeNote');if(n)n.textContent=(syncState==='ok'||syncState==='saving')?'Your words and progress are saved to your Cloudflare account, so your phone and computer stay in step. Each device also keeps an offline copy.':SYNC[syncState]?SYNC[syncState][1]||'Connecting…':'Connecting…'}
-function enqueue(op){
+function enqueue(op){if(guest){saveLocal();return}
   if(op.t==='put'||op.t==='del'){const ids=new Set(op.t==='put'?op.words.map(w=>w.id):[op.id]);
     for(const o of outbox)if(o.t==='put')o.words=o.words.filter(w=>!ids.has(w.id));
     outbox=outbox.filter(o=>!(o.t==='put'&&!o.words.length)&&!(o.t==='del'&&ids.has(o.id)));
@@ -293,8 +298,14 @@ async function flush(){if(flushing)return;flushing=true;
   finally{flushing=false}}
 let lastPull=0;
 async function pull(){lastPull=Date.now();if(outbox.length){await flush();if(outbox.length)return}
-  try{const d=await api('data');if(outbox.length)return;S.words=new Map((d.words||[]).map(w=>[w.id,w]));mergeStats(d.stats);saveLocal();setSync('ok');renderAll()}
-  catch(e){setSync(e.st||'offline')}}
+  try{const d=await api('data');if(guest){lsSet('jp.acct',true);location.reload();return}if(outbox.length)return;S.words=new Map((d.words||[]).map(w=>[w.id,w]));mergeStats(d.stats);saveLocal();setSync('ok');renderAll()}
+  catch(e){if(guest&&e.st){await loadLibrary();setSync('guest')}else setSync(e.st||'offline')}}
+// Guest copy of the shared list: library words are refreshed, the guest's own progress (c)
+// and any words the guest added themselves (no lib flag) are kept.
+async function loadLibrary(){try{const r=await fetch('/library.json',{cache:'no-store'});if(!r.ok)return;const d=await r.json();
+  const next=new Map();for(const w of d.words||[]){if(!w||!w.id||!w.zh)continue;const old=S.words.get(w.id);next.set(w.id,Object.assign({},w,{lib:1,c:(old&&old.c)||newCard()}))}
+  for(const w of S.words.values())if(!w.lib&&!next.has(w.id))next.set(w.id,w);
+  S.words=next;saveLocal();renderAll()}catch{}}
 function putWord(w){w=Object.assign({},w,{u:Date.now()});S.words.set(w.id,w);enqueue({t:'put',words:[JSON.parse(JSON.stringify(w))]});renderAll()}
 function delWord(id){S.words.delete(id);enqueue({t:'del',id});renderAll()}
 function saveStats(){enqueue({t:'stats'})}
@@ -402,7 +413,7 @@ $$('[data-test]').forEach(b=>b.onclick=()=>speak(b.dataset.test==='m'?'你好，
 $('#copyBk').onclick=async()=>{const data=JSON.stringify({v:1,words:[...S.words.values()],stats:S.stats});try{await navigator.clipboard.writeText(data);toast('Backup copied. Paste it into a note or email to keep it.')}catch{openBulk('restore',data)}};
 $('#restBk').onclick=()=>openBulk('restore');
 $('#dlBk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,words:[...S.words.values()],stats:S.stats})],{type:'application/json'}));a.download='jyutpin-backup-'+today()+'.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)};
-$('#sync').onclick=()=>{if(syncState==='signin')location.reload();else{toast(SYNC[syncState]?.[1]||'Checking…');pull()}};
+$('#sync').onclick=()=>{if(syncState==='signin'||syncState==='guest')location.href='/api/login';else{toast(SYNC[syncState]?.[1]||'Checking…');pull()}};
 $('#bfFile').onchange=async e=>{const f=e.target.files[0];if(f){$('#bfText').value=await f.text()}};
 
 /* ---------- add / edit word ---------- */
