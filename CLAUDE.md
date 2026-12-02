@@ -42,7 +42,7 @@ Deploy settings in Cloudflare: build command empty, deploy command `npx wrangler
 | `GET /api/data` | `{ words: Word[], stats: Stats }` for the signed-in user |
 | `POST /api/words` | body `{ words: Word[] }`, upsert. **Skips a word if the stored copy has a newer `u`** |
 | `DELETE /api/words/:id` | delete one word |
-| `POST /api/stats` | body `Stats`, **merged per day by taking the max**, returns the merged stats |
+| `POST /api/stats` | body `Stats`, **merged per day by taking the max** (`days`, `newDays`, `newDaysL`), returns the merged stats |
 | `GET /api/me` | `{ email }` |
 
 Storage keys inside the DO: `w:<id>` per word, `stats` for the stats object.
@@ -59,11 +59,12 @@ Word = {
   jp?: string,           // Jyutping for the Cantonese word ("mou5")
   note?: string,         // false friends, usage notes
   sents: [{ zh, en }],   // example sentences (pinyin generated when shown)
-  c: { due, ivl, ease, reps, lapses },  // spaced-repetition state; due = ms timestamp, 0 = new
+  c: { due, ivl, ease, reps, lapses, done? },   // speaking schedule (中→EN, EN→中, 粵→普); due = ms timestamp, 0 = new; done = mastered by hand
+  cl?: { same as c },    // listening schedule (Listen mode); missing = new
   t: number,             // created (ms)
   u: number,             // last modified (ms), used for last-writer-wins on the server
 }
-Stats = { days: { "YYYY-MM-DD": reviews }, newDays: { "YYYY-MM-DD": newCardsIntroduced } }  // pruned to 400 days
+Stats = { days: { "YYYY-MM-DD": reviews }, newDays: { "YYYY-MM-DD": newSpeakingCards }, newDaysL: { "YYYY-MM-DD": newListeningCards } }  // pruned to 400 days
 ```
 
 Backups (Download / Copy backup) use `{ v: 1, words, stats }`. Restore accepts pasted text or a file.
@@ -83,7 +84,8 @@ The script is one block near the end of the file, grouped in sections with `/* -
   - `pull()` runs on load, on `online`, and when the tab becomes visible (at most every 15s). It flushes the outbox first and only replaces local words with server data once the outbox is empty.
   - Status chip in the header: Synced / Saving… / Offline · saved here / Sign in again (Access session expired: fetch uses `redirect:'manual'` and sees an `opaqueredirect`) / Login not set up (401).
 - **guest mode**: a device that has never signed in (`jp.acct` not set) uses `jp.g.*` keys, no outbox, and loads `/library.json` when `/api/data` needs sign-in. Library words get `lib: 1` and keep the guest's own `c`. Once `/api/data` succeeds, it sets `jp.acct` and reloads into account mode. Devices that already had `jp.words` are treated as signed in.
-- **scheduling**: simple SM-2. Grades Again / Hard / Good / Easy. Again requeues the card about 3 cards later.
+- **scheduling**: simple SM-2, two tracks per word: speaking (`c`) and listening (`cl`). The review direction picks the track (`rk()`), and so do the Speaking/Listening switch in Words, the edit dialog and the Progress bars. Each track has its own new-per-day cap.
+  Grades Again / Hard / Good / Easy. Again requeues the card about 3 cards later.
   New cards per day are capped by `newDays[today]`. Status: new (`due == 0`), learning, mastered (`ivl >= 21` days, or `c.done`).
   "Mastered · stop showing" on the card back, or "Mark as mastered" in the edit dialog, sets `c.done = 1`: the word leaves reviews and practice for good.
   "Move back to learning" in the edit dialog clears `done` and makes the word due now (`ivl = reps = 0`). Grading a word also clears `done`.

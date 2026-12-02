@@ -49,7 +49,7 @@ export class Store extends DurableObject {
   // number for each day, so syncing never double-counts or loses a day.
   async mergeStats(s) {
     const cur = (await this.ctx.storage.get("stats")) || { days: {}, newDays: {} };
-    for (const key of ["days", "newDays"]) {
+    for (const key of ["days", "newDays", "newDaysL"]) {
       cur[key] = cur[key] || {};
       for (const [d, n] of Object.entries((s && s[key]) || {})) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(n)) cur[key][d] = Math.max(cur[key][d] || 0, n);
@@ -106,7 +106,7 @@ export default {
       let words = [];
       if (owner) {
         words = (await env.STORE.get(env.STORE.idFromName(owner)).getAll()).words
-          .map(({ c, ...w }) => w) // review state stays private
+          .map(({ c, cl, ...w }) => w) // review state stays private
           .sort((a, b) => (a.t || 0) - (b.t || 0));
       }
       return new Response(JSON.stringify({ words }), {

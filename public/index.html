@@ -158,7 +158,8 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Your words</h2>
 <div class="row"><button class="btn sm" id="bulkBtn">Bulk add</button><button class="btn sm primary" id="addBtn">+ Add word</button></div></div>
 <input class="search" id="q" type="search" placeholder="Search Chinese, pinyin or English" aria-label="Search words">
-<div class="seg" id="filt" role="group" aria-label="Filter" style="margin-top:10px">
+<div class="row" style="margin-top:10px"><div class="seg" id="wtrk" role="group" aria-label="Skill"><button data-k="c" aria-pressed="true">Speaking</button><button data-k="cl" aria-pressed="false">Listening</button></div></div>
+<div class="seg" id="filt" role="group" aria-label="Filter" style="margin-top:8px">
 <button data-f="all" aria-pressed="true">All</button><button data-f="new" aria-pressed="false">New</button><button data-f="l" aria-pressed="false">Learning</button><button data-f="m" aria-pressed="false">Mastered</button>
 </div>
 <ul class="list" id="wordList"></ul>
@@ -180,7 +181,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <p class="small muted" style="margin:0">Reviews, last 30 days</p>
 <div class="bars" id="bars" aria-label="Reviews per day, last 30 days"></div>
 <div class="row small muted" style="justify-content:space-between"><span id="b0"></span><span>today</span></div>
-<div style="margin:18px 0"><div class="mix" id="mix"></div>
+<div style="margin:18px 0"><div id="mix"></div>
 <div class="legend"><span style="--c:var(--line)">New</span><span style="--c:#e0a325">Learning</span><span style="--c:var(--t2)">Mastered (3+ weeks)</span></div></div>
 
 <fieldset><legend>Audio</legend>
@@ -214,7 +215,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <p style="margin:4px 0 6px;font-weight:700">Example sentences</p>
 <div id="fSents"></div>
 <button type="button" class="btn sm" id="addSent">+ Sentence</button>
-<div class="row" id="fStat" style="margin-top:16px;justify-content:space-between"></div>
+<div id="fStat" style="margin-top:16px"></div>
 <div class="row" style="margin-top:18px;justify-content:space-between">
 <button type="button" class="btn ghost" id="fDel" style="color:var(--t1)">Delete</button>
 <div class="row"><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
@@ -270,7 +271,7 @@ try{speechSynthesis.onvoiceschanged=loadVoices}catch{}
 // Devices that already hold account data (from before guest mode existed) count as signed in.
 if(!lsGet('jp.acct',false)&&(localStorage.getItem('jp.words')||localStorage.getItem('jp.outbox')))lsSet('jp.acct',true);
 const guest=!lsGet('jp.acct',false),K=guest?'jp.g.':'jp.';
-const S={words:new Map(lsGet(K+'words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{}},lsGet(K+'stats',{})),mode:'ready'};
+const S={words:new Map(lsGet(K+'words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{},newDaysL:{}},lsGet(K+'stats',{})),mode:'ready'};
 let outbox=guest?[]:lsGet('jp.outbox',[]),flushing=false,kickT,syncState='';
 function saveLocal(){lsSet(K+'words',[...S.words.values()]);lsSet(K+'stats',S.stats);if(!guest)lsSet('jp.outbox',outbox)}
 const SYNC={guest:['Guest · Sign in','You’re using a copy of the shared word list. Your progress is kept on this device only. Tap to sign in and sync.'],ok:['Synced',''],saving:['Saving…',''],offline:['Offline · saved here','Changes are kept on this device and sync when you are back online.'],signin:['Sign in again','Your sign-in expired. Tap to sign in; nothing is lost.'],noaccess:['Login not set up','Turn on Cloudflare Access for this Worker so your words can be saved to your account.']};
@@ -288,7 +289,7 @@ async function api(path,opts){const r=await fetch('/api/'+path,Object.assign({re
   if(r.type==='opaqueredirect'||r.status===403){const e=new Error('signin');e.st='signin';throw e}
   if(r.status===401){const e=new Error('noaccess');e.st='noaccess';throw e}
   if(!r.ok)throw new Error('http '+r.status);return r.json()}
-function mergeStats(s){for(const k of['days','newDays']){S.stats[k]=S.stats[k]||{};for(const[d,n]of Object.entries((s&&s[k])||{}))S.stats[k][d]=Math.max(S.stats[k][d]||0,+n||0)}}
+function mergeStats(s){for(const k of['days','newDays','newDaysL']){S.stats[k]=S.stats[k]||{};for(const[d,n]of Object.entries((s&&s[k])||{}))S.stats[k][d]=Math.max(S.stats[k][d]||0,+n||0)}}
 async function flush(){if(flushing)return;flushing=true;
   try{while(outbox.length){setSync('saving');const o=outbox[0];
       if(o.t==='put'){const chunk=o.words.slice(0,200),sent=new Set(chunk);await api('words',{method:'POST',body:JSON.stringify({words:chunk})});o.words=o.words.filter(w=>!sent.has(w));if(o.words.length){saveLocal();continue}}
@@ -305,7 +306,7 @@ async function pull(){lastPull=Date.now();if(outbox.length){await flush();if(out
 // Guest copy of the shared list: library words are refreshed, the guest's own progress (c)
 // and any words the guest added themselves (no lib flag) are kept.
 async function loadLibrary(){try{const r=await fetch('/library.json',{cache:'no-store'});if(!r.ok)return;const d=await r.json();
-  const next=new Map();for(const w of d.words||[]){if(!w||!w.id||!w.zh)continue;const old=S.words.get(w.id);next.set(w.id,Object.assign({},w,{lib:1,c:(old&&old.c)||newCard()}))}
+  const next=new Map();for(const w of d.words||[]){if(!w||!w.id||!w.zh)continue;const old=S.words.get(w.id);next.set(w.id,Object.assign({},w,{lib:1,c:(old&&old.c)||newCard(),cl:old&&old.cl}))}
   for(const w of S.words.values())if(!w.lib&&!next.has(w.id))next.set(w.id,w);
   S.words=next;saveLocal();renderAll()}catch{}}
 function putWord(w){w=Object.assign({},w,{u:Date.now()});S.words.set(w.id,w);enqueue({t:'put',words:[JSON.parse(JSON.stringify(w))]});renderAll()}
@@ -317,32 +318,35 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- scheduling (simple SM-2) ---------- */
 const newCard=()=>({due:0,ivl:0,ease:2.5,reps:0,lapses:0});
-const isNew=w=>!w.c||!w.c.due;
-const status=w=>isNew(w)?'new':(w.c.done||w.c.ivl>=21)?'m':'l';
-const isDone=w=>!!(w.c&&w.c.done);
-// Mastered by hand: c.done hides the word from reviews and practice. Moving it back makes it due now.
-function setMastered(w,on){const c=Object.assign(newCard(),w.c||{});
+// Two separate schedules per word: speaking (w.c: 中→EN, EN→中, 粵→普) and listening (w.cl: Listen).
+const TRK={c:'Speaking',cl:'Listening'},NEWK={c:'newDays',cl:'newDaysL'};
+const rk=()=>set.dir==='ear'?'cl':'c';
+const isNew=(w,k=rk())=>!w[k]||!w[k].due;
+const isDone=(w,k=rk())=>!!(w[k]&&w[k].done);
+const status=(w,k=rk())=>isNew(w,k)?'new':(w[k].done||w[k].ivl>=21)?'m':'l';
+// Mastered by hand: done hides the word from that track's reviews and practice. Moving it back makes it due now.
+function setMastered(w,on,k=rk()){const c=Object.assign(newCard(),w[k]||{});
   if(on){c.done=1;c.due=c.due||Date.now();c.ivl=Math.max(c.ivl,21)}
   else{delete c.done;c.ivl=0;c.reps=0;c.due=Date.now()}
-  putWord(Object.assign({},w,{c}))}
+  putWord(Object.assign({},w,{[k]:c}))}
 function nextIvl(c,g){if(g===0)return 0;if(c.reps===0)return [0,1,1,3][g];if(g===1)return Math.max(1,c.ivl*1.2);if(g===2)return Math.max(c.ivl+1,c.ivl*c.ease);return Math.max(c.ivl+2,c.ivl*c.ease*1.3)}
 function fmtIvl(d){if(d===0)return'<1 min';if(d<30)return Math.round(d)+' d';if(d<365)return Math.round(d/30)+' mo';return(d/365).toFixed(1)+' y'}
-function grade(w,g){const c=Object.assign(newCard(),w.c||{});delete c.done;const wasNew=isNew(w);const iv=nextIvl(c,g);
+function grade(w,g){const k=rk(),nk=NEWK[k];const c=Object.assign(newCard(),w[k]||{});delete c.done;const wasNew=isNew(w,k);const iv=nextIvl(c,g);
   if(g===0){c.lapses+=c.reps?1:0;c.reps=0;c.ivl=0;c.ease=Math.max(1.3,c.ease-.2);c.due=Date.now()+MIN}
   else{c.ivl=iv;c.reps++;c.ease=Math.min(3,Math.max(1.3,c.ease+[0,-.15,0,.15][g]));c.due=Date.now()+iv*DAY}
-  const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;if(wasNew)S.stats.newDays[t]=(S.stats.newDays[t]||0)+1;
-  const keys=Object.keys(S.stats.days).sort();while(keys.length>400){const k=keys.shift();delete S.stats.days[k];delete S.stats.newDays[k]}
-  saveStats();putWord(Object.assign({},w,{c}));return g===0}
+  const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;if(wasNew){S.stats[nk]=S.stats[nk]||{};S.stats[nk][t]=(S.stats[nk][t]||0)+1}
+  const keys=Object.keys(S.stats.days).sort();while(keys.length>400){const d=keys.shift();for(const x of['days','newDays','newDaysL'])if(S.stats[x])delete S.stats[x][d]}
+  saveStats();putWord(Object.assign({},w,{[k]:c}));return g===0}
 
 /* ---------- review session ---------- */
-let queue=[],cur=null,shown=false,practice=false;
-function buildQueue(){const now=Date.now(),ws=[...S.words.values()];
-  const due=ws.filter(w=>!isNew(w)&&!isDone(w)&&w.c.due<=now).sort((a,b)=>a.c.due-b.c.due);
-  const left=Math.max(0,set.npd-(S.stats.newDays[today()]||0));
-  const fresh=ws.filter(isNew).sort((a,b)=>(a.t||0)-(b.t||0)).slice(0,left);
+let queue=[],cur=null,shown=false,practice=false,qk='c';
+const newLeft=k=>Math.max(0,set.npd-((S.stats[NEWK[k]]||{})[today()]||0));
+function buildQueue(){const now=Date.now(),ws=[...S.words.values()],k=rk();qk=k;
+  const due=ws.filter(w=>!isNew(w,k)&&!isDone(w,k)&&w[k].due<=now).sort((a,b)=>a[k].due-b[k].due);
+  const fresh=ws.filter(w=>isNew(w,k)).sort((a,b)=>(a.t||0)-(b.t||0)).slice(0,newLeft(k));
   queue=[...due,...fresh].map(w=>w.id);practice=false}
-function counts(){const now=Date.now(),ws=[...S.words.values()];const due=ws.filter(w=>!isNew(w)&&!isDone(w)&&w.c.due<=now).length;
-  const nw=Math.min(ws.filter(isNew).length,Math.max(0,set.npd-(S.stats.newDays[today()]||0)));
+function counts(){const now=Date.now(),ws=[...S.words.values()],k=rk();const due=ws.filter(w=>!isNew(w,k)&&!isDone(w,k)&&w[k].due<=now).length;
+  const nw=Math.min(ws.filter(w=>isNew(w,k)).length,newLeft(k));
   $('#counts').innerHTML=`<div><b>${due}</b>due</div><div><b>${nw}</b>new today</div><div><b>${S.stats.days[today()]||0}</b>reviewed today</div>`}
 function front(w){
   if(set.dir==='en')return `<div class="prompt-en">${esc(w.en)}</div><p class="muted small" style="margin-top:14px">Say it in Mandarin, then flip</p>`;
@@ -365,10 +369,10 @@ function renderReview(){counts();const st=$('#stage');
   if(!queue.length){cur=null;st.innerHTML=`<div class="card empty"><div class="big">完成</div><h2 style="margin-top:14px">All done for now</h2><p class="muted">${practice?'Practice round finished.':'Come back when more cards are due. Your schedule is saved.'}</p><div class="row" style="justify-content:center"><button class="btn" data-act="practice">Practise 10 random words</button><button class="btn" data-act="add">+ Add a word</button></div><p class="small muted">Practice rounds don't change your schedule.</p></div>`;return}
   cur=S.words.get(queue[0]);
   st.innerHTML=`<div class="card${shown?' flip':''} ${set.tones?'':'notone'}" id="theCard">${shown?back(cur):front(cur)}</div>`+
-  (shown?(practice?`<button class="btn primary show" data-act="next">Next</button>`:`<div class="grades">${['Again','Hard','Good','Easy'].map((l,g)=>`<button class="g${g}" data-g="${g}">${l}<small>${fmtIvl(nextIvl(Object.assign(newCard(),cur.c||{}),g))}</small></button>`).join('')}</div>`)+
-    `<div style="text-align:center;margin-top:8px"><button class="btn sm" data-act="master">✓ Mastered · stop showing this word</button></div>`
+  (shown?(practice?`<button class="btn primary show" data-act="next">Next</button>`:`<div class="grades">${['Again','Hard','Good','Easy'].map((l,g)=>`<button class="g${g}" data-g="${g}">${l}<small>${fmtIvl(nextIvl(Object.assign(newCard(),cur[rk()]||{}),g))}</small></button>`).join('')}</div>`)+
+    `<div style="text-align:center;margin-top:8px"><button class="btn sm" data-act="master">✓ Mastered · stop showing this word${rk()==='cl'?' in Listen':''}</button></div>`
   :`<button class="btn primary show" data-act="flip">Show answer</button>`)+
-  `<p class="small muted" style="text-align:center">${queue.length} left${practice?' · practice':''} · <button class="btn ghost sm" data-act="edit">Edit this word</button></p>`}
+  `<p class="small muted" style="text-align:center">${TRK[rk()]} · ${queue.length} left${practice?' · practice':''} · <button class="btn ghost sm" data-act="edit">Edit this word</button></p>`}
 function flip(){if(!cur)return;shown=true;renderReview();if(set.auto&&set.dir!=='ear')speak(cur.zh,'m')}
 function doGrade(g){if(!cur||!shown)return;const id=queue.shift();const again=grade(cur,g);if(again)queue.splice(Math.min(3,queue.length),0,id);shown=false;renderReview();autoEar()}
 function autoEar(){if(cur&&!shown){if(set.dir==='ear')speak(cur.zh,'m');else if(set.dir==='yue')speak(cur.yue||cur.zh,'c')}}
@@ -379,24 +383,25 @@ $('#stage').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(b.dataset.g)return doGrade(+b.dataset.g);
   const a=b.dataset.act;if(a==='flip')flip();else if(a==='add')openWord();else if(a==='edit'&&cur)openWord(cur);else if(a==='starter')loadStarter();
   else if(a==='next'){queue.shift();shown=false;renderReview();autoEar()}
-  else if(a==='master'&&cur){const w=cur;queue.shift();setMastered(w,true);shown=false;renderReview();autoEar();toast(w.zh+' marked as mastered. Move it back from Words if you change your mind.')}
+  else if(a==='master'&&cur){const w=cur;queue.shift();setMastered(w,true);shown=false;renderReview();autoEar();toast(w.zh+' marked as mastered for '+TRK[rk()].toLowerCase()+'. Move it back from Words if you change your mind.')}
   else if(a==='practice'){queue=[...S.words.values()].filter(w=>!isDone(w)).map(w=>w.id).sort(()=>Math.random()-.5).slice(0,10);practice=true;shown=false;renderReview();autoEar()}});
 document.addEventListener('keydown',e=>{if($('#review').hidden||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(e.key===' '||e.key==='Enter'){if(!shown){e.preventDefault();flip()}else if(practice){e.preventDefault();queue.shift();shown=false;renderReview()}}
   else if(shown&&!practice&&'1234'.includes(e.key))doGrade(+e.key-1)});
-$('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#frontPyWrap').hidden=set.dir!=='zh';shown=false;renderReview();autoEar()});
+$('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#frontPyWrap').hidden=set.dir!=='zh';if(rk()!==qk)buildQueue();shown=false;renderReview();autoEar()});
 $('#frontPy').checked=set.frontPy;$('#frontPyWrap').hidden=set.dir!=='zh';
 $('#frontPy').onchange=e=>{set.frontPy=e.target.checked;saveSet();renderReview()};
 
 /* ---------- word list ---------- */
-let filt='all';
+let filt='all',wt='c';
 function renderWords(){const term=$('#q').value.trim().toLowerCase();const ws=[...S.words.values()].sort((a,b)=>(b.t||0)-(a.t||0))
-  .filter(w=>filt==='all'||status(w)===filt).filter(w=>!term||[w.zh,w.en,w.py,w.yue,w.jp,(w.py||'').normalize('NFD').replace(/[̀-ͯ]/g,'')].join(' ').toLowerCase().includes(term));
-  $('#wordList').innerHTML=ws.length?ws.map(w=>`<li><span class="dot ${status(w)==='new'?'':status(w)}" title="${status(w)==='new'?'New':status(w)==='m'?'Mastered':'Learning'}"></span><button class="w" data-id="${esc(w.id)}"><b>${esc(w.zh)}</b><span>${pyLine(w.zh,w.py)}</span><span>${esc(w.en)}${w.yue?' · 粵 '+esc(w.yue):''}${isNew(w)?'':isDone(w)?' · mastered, not shown':' · next '+(w.c.due<=Date.now()?'now':new Date(w.c.due).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></button><button class="iconbtn" data-p="${esc(w.id)}" aria-label="Play ${esc(w.zh)}">普</button></li>`).join('')
+  .filter(w=>filt==='all'||status(w,wt)===filt).filter(w=>!term||[w.zh,w.en,w.py,w.yue,w.jp,(w.py||'').normalize('NFD').replace(/[̀-ͯ]/g,'')].join(' ').toLowerCase().includes(term));
+  $('#wordList').innerHTML=ws.length?ws.map(w=>`<li><span class="dot ${status(w,wt)==='new'?'':status(w,wt)}" title="${TRK[wt]}: ${status(w,wt)==='new'?'New':status(w,wt)==='m'?'Mastered':'Learning'}"></span><button class="w" data-id="${esc(w.id)}"><b>${esc(w.zh)}</b><span>${pyLine(w.zh,w.py)}</span><span>${esc(w.en)}${w.yue?' · 粵 '+esc(w.yue):''}${isNew(w,wt)?'':isDone(w,wt)?' · mastered, not shown':' · next '+(w[wt].due<=Date.now()?'now':new Date(w[wt].due).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></button><button class="iconbtn" data-p="${esc(w.id)}" aria-label="Play ${esc(w.zh)} in Mandarin">普</button><button class="iconbtn" data-pc="${esc(w.id)}" aria-label="Play ${esc(w.yue||w.zh)} in Cantonese">粵</button></li>`).join('')
   :`<li class="muted" style="border:0">${S.words.size?'No words match.':'No words yet. Tap “Add word” to start.'}</li>`}
 $('#q').addEventListener('input',renderWords);
+$('#wtrk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wt=b.dataset.k;$$('#wtrk button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderWords()});
 $('#filt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;$$('#filt button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderWords()});
-$('#wordList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p)speak(S.words.get(b.dataset.p)?.zh,'m');else if(b.dataset.id)openWord(S.words.get(b.dataset.id))});
+$('#wordList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p)speak(S.words.get(b.dataset.p)?.zh,'m');else if(b.dataset.pc){const w=S.words.get(b.dataset.pc);if(w)speak(w.yue||w.zh,'c')}else if(b.dataset.id)openWord(S.words.get(b.dataset.id))});
 
 /* ---------- sentences ---------- */
 function renderSents(){const py=$('#sPy').checked,en=$('#sEn').checked;const rows=[];
@@ -409,12 +414,12 @@ $('#sPy').onchange=$('#sEn').onchange=renderSents;
 
 /* ---------- progress ---------- */
 function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate(d.getDate()-1);for(;;){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(!S.stats.days[k])break;n++;d.setDate(d.getDate()-1)}return n}
-function renderProg(){const ws=[...S.words.values()],n=ws.length,m=ws.filter(w=>status(w)==='m').length,l=ws.filter(w=>status(w)==='l').length;
-  $('#stats').innerHTML=[[n,'words'],[m,'mastered'],[S.stats.days[today()]||0,'reviewed today'],[streak(),'day streak']].map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('');
+function renderProg(){const ws=[...S.words.values()],n=ws.length,cnt=(k,st)=>ws.filter(w=>status(w,k)===st).length;
+  $('#stats').innerHTML=[[n,'words'],[cnt('c','m'),'speaking mastered'],[cnt('cl','m'),'listening mastered'],[streak(),'day streak']].map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('');
   const days=[];for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*DAY);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');days.push([k,S.stats.days[k]||0])}
   const mx=Math.max(1,...days.map(d=>d[1]));$('#bars').innerHTML=days.map(([k,v])=>`<div class="${v?'':'z'}" style="height:${v?Math.max(4,v/mx*100):2}%" title="${k}: ${v}"></div>`).join('');
   $('#b0').textContent=new Date(Date.now()-29*DAY).toLocaleDateString(undefined,{month:'short',day:'numeric'});
-  $('#mix').innerHTML=n?`<i style="width:${(n-m-l)/n*100}%;background:var(--line)"></i><i style="width:${l/n*100}%;background:#e0a325"></i><i style="width:${m/n*100}%;background:var(--t2)"></i>`:'';
+  $('#mix').innerHTML=Object.entries(TRK).map(([k,name])=>{const m=cnt(k,'m'),l=cnt(k,'l');return `<p class="small muted" style="margin:10px 0 0">${name}</p><div class="mix">${n?`<i style="width:${(n-m-l)/n*100}%;background:var(--line)"></i><i style="width:${l/n*100}%;background:#e0a325"></i><i style="width:${m/n*100}%;background:var(--t2)"></i>`:''}</div>`}).join('');
   renderNote();}
 $('#npd').value=set.npd;$('#rate').value=set.rate;$('#auto').checked=set.auto;$('#tones').checked=set.tones;
 $('#npd').onchange=e=>{set.npd=Math.max(0,Math.min(100,+e.target.value||0));saveSet();buildQueue();renderReview()};
@@ -433,10 +438,10 @@ $('#bfFile').onchange=async e=>{const f=e.target.files[0];if(f){$('#bfText').val
 let editing=null;
 function sentRow(s={}){const d=document.createElement('div');d.className='f2';d.innerHTML=`<input class="hz" placeholder="中文句子" lang="zh" value="${esc(s.zh)}" aria-label="Sentence in Chinese"><input placeholder="English" value="${esc(s.en)}" aria-label="Sentence in English"><button type="button" aria-label="Remove sentence">×</button>`;d.querySelector('button').onclick=()=>d.remove();$('#fSents').append(d)}
 let pyTouched=false;
-function renderStat(){const el=$('#fStat'),w=editing&&S.words.get(editing.id);el.hidden=!w;if(!w)return;const st=status(w);
-  el.innerHTML=`<span>Status: <b>${st==='new'?'New':st==='l'?'Learning':isDone(w)?'Mastered (not shown)':'Mastered'}</b></span><button type="button" class="btn sm" data-move="${st==='m'?'l':'m'}">${st==='m'?'Move back to learning':'Mark as mastered'}</button>`}
+function renderStat(){const el=$('#fStat'),w=editing&&S.words.get(editing.id);el.hidden=!w;if(!w)return;
+  el.innerHTML=Object.entries(TRK).map(([k,name])=>{const st=status(w,k);return `<div class="row" style="justify-content:space-between;margin-top:6px"><span>${name}: <b>${st==='new'?'New':st==='l'?'Learning':isDone(w,k)?'Mastered (not shown)':'Mastered'}</b></span><button type="button" class="btn sm" data-k="${k}" data-move="${st==='m'?'l':'m'}">${st==='m'?'Move back to learning':'Mark as mastered'}</button></div>`}).join('')}
 $('#fStat').addEventListener('click',e=>{const b=e.target.closest('[data-move]');if(!b||!editing)return;const w=S.words.get(editing.id);if(!w)return;
-  setMastered(w,b.dataset.move==='m');editing=S.words.get(w.id);renderStat();toast(b.dataset.move==='m'?'Marked as mastered':'Back in learning: it’s due now')});
+  const k=b.dataset.k;setMastered(w,b.dataset.move==='m',k);editing=S.words.get(w.id);renderStat();toast(TRK[k]+': '+(b.dataset.move==='m'?'marked as mastered':'back in learning, due now'))});
 function openWord(w){editing=w||null;pyTouched=!!(w&&w.py);$('#wfTitle').textContent=w?'Edit word':'Add a word';
   $('#fZh').value=w?.zh||'';$('#fEn').value=w?.en||'';$('#fPy').value=w?.py||'';$('#fYue').value=w?.yue||'';$('#fJp').value=w?.jp||'';$('#fNote').value=w?.note||'';
   $('#fSents').innerHTML='';(w?.sents||[]).forEach(sentRow);if(!w)sentRow();$('#fDel').hidden=!w;renderStat();prev();$('#dlg').showModal();if(!w)$('#fZh').focus()}
@@ -469,7 +474,7 @@ $('#bulkBtn').onclick=()=>openBulk('bulk');$('#bulkSentBtn').onclick=()=>openBul
 $('#bf').addEventListener('submit',e=>{e.preventDefault();const txt=$('#bfText').value.trim();
   if(bulkMode==='restore'){if(!txt||$('#bfGo').textContent==='Done'){$('#dlg2').close();return}
     try{const d=JSON.parse(txt);let n=0;for(const w of d.words||[]){if(w&&w.id&&w.zh){putWord(w);n++}}
-      if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});saveStats()}
+      if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});S.stats.newDaysL=Object.assign(S.stats.newDaysL||{},d.stats.newDaysL||{});saveStats()}
       buildQueue();renderAll();toast('Restored '+n+' words')}catch{toast('That doesn’t look like a backup');return}}
   else if(bulkMode==='sents'){const byZh=new Map();for(const w of S.words.values())if(!byZh.has(w.zh))byZh.set(w.zh,w);
     const add=new Map(),missed=[];let n=0,dup=0;
