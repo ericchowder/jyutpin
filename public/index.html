@@ -145,10 +145,11 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <section id="review">
 <div class="row" style="justify-content:space-between">
 <div class="seg" id="dir" role="group" aria-label="Card direction">
-<button data-d="zh" aria-pressed="true">中 → EN</button><button data-d="en" aria-pressed="false">EN → 中</button><button data-d="ear" aria-pressed="false">Listen</button>
+<button data-d="zh" aria-pressed="true">中 → EN</button><button data-d="en" aria-pressed="false">EN → 中</button><button data-d="yue" aria-pressed="false">粵 → 普</button><button data-d="ear" aria-pressed="false">Listen</button>
 </div>
 <button class="btn sm" id="addFromReview">+ Add word</button>
 </div>
+<label class="check" id="frontPyWrap"><input type="checkbox" id="frontPy"> Show pinyin on the card</label>
 <div class="counts" id="counts"></div>
 <div id="stage"><div class="card"><p class="muted">Loading your words…</p></div></div>
 </section>
@@ -223,7 +224,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <h2 id="bfTitle">Bulk add</h2>
 <p class="small muted" id="bfHelp" style="margin-top:0"></p>
 <label class="f"><span id="bfLabel">One word per line</span><textarea id="bfText" spellcheck="false"></textarea></label>
-<label class="f" id="bfFileWrap">Or choose a backup file<input type="file" id="bfFile" accept=".json,application/json" style="min-height:auto;padding:8px"></label>
+<label class="f" id="bfFileWrap"><span id="bfFileLabel">Or choose a backup file</span><input type="file" id="bfFile" accept=".json,application/json" style="min-height:auto;padding:8px"></label>
 <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="bfCancel">Cancel</button><button type="submit" class="btn primary" id="bfGo">Add</button></div>
 </form></dialog>
 
@@ -241,7 +242,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
 
 /* ---------- settings (per device) ---------- */
-const set=Object.assign({npd:10,rate:0.85,auto:true,tones:true,dir:'zh',mVoice:'',cVoice:''},lsGet('mp.settings',{}));
+const set=Object.assign({npd:10,rate:0.85,auto:true,tones:true,dir:'zh',frontPy:false,mVoice:'',cVoice:''},lsGet('mp.settings',{}));
 const saveSet=()=>lsSet('mp.settings',set);
 
 /* ---------- pinyin ---------- */
@@ -338,8 +339,9 @@ function counts(){const now=Date.now(),ws=[...S.words.values()];const due=ws.fil
   $('#counts').innerHTML=`<div><b>${due}</b>due</div><div><b>${nw}</b>new today</div><div><b>${S.stats.days[today()]||0}</b>reviewed today</div>`}
 function front(w){
   if(set.dir==='en')return `<div class="prompt-en">${esc(w.en)}</div><p class="muted small" style="margin-top:14px">Say it in Mandarin, then flip</p>`;
+  if(set.dir==='yue')return `<div class="long" lang="zh-HK">${esc(w.yue||w.zh)}</div>${w.jp?`<p class="yue">${esc(w.jp)}</p>`:''}<div class="audio" style="justify-content:center"><button type="button" class="say c" data-say="c"><i>粵</i>Cantonese</button></div><p class="muted small" style="margin-top:14px">Say it in Mandarin, then flip</p>`;
   if(set.dir==='ear')return `<button type="button" class="say" data-say="m" style="min-height:64px;font-size:18px;padding:8px 22px 8px 10px"><i style="width:44px;height:44px;font-size:20px">普</i>Play again</button><p class="muted small" style="margin-top:14px">What did you hear?</p>`;
-  return hanBlock(w,false)}
+  return hanBlock(w,set.frontPy)}
 function hanBlock(w,withPy){const ch=Array.from(w.zh);if(ch.length>4)return `<div class="long">${withPy?ruby(w.zh,w.py):esc(w.zh)}</div>`;
   const s=withPy?sylls(w.zh,w.py):null;let i=0;
   return `<div class="grid${s?' py':''}">${ch.map(c=>{const p=s&&HAN.test(c)?s[i++]:null;return `<div class="cell">${p?`<span class="p t${toneOf(p)}">${esc(p)}</span>`:''}<span class="h">${esc(c)}</span></div>`}).join('')}</div>${withPy&&!s&&w.py?`<div class="muted">${esc(w.py)}</div>`:''}`}
@@ -361,7 +363,7 @@ function renderReview(){counts();const st=$('#stage');
   `<p class="small muted" style="text-align:center">${queue.length} left${practice?' · practice':''} · <button class="btn ghost sm" data-act="edit">Edit this word</button></p>`}
 function flip(){if(!cur)return;shown=true;renderReview();if(set.auto&&set.dir!=='ear')speak(cur.zh,'m')}
 function doGrade(g){if(!cur||!shown)return;const id=queue.shift();const again=grade(cur,g);if(again)queue.splice(Math.min(3,queue.length),0,id);shown=false;renderReview();autoEar()}
-function autoEar(){if(set.dir==='ear'&&cur&&!shown)speak(cur.zh,'m')}
+function autoEar(){if(cur&&!shown){if(set.dir==='ear')speak(cur.zh,'m');else if(set.dir==='yue')speak(cur.yue||cur.zh,'c')}}
 $('#stage').addEventListener('click',e=>{const b=e.target.closest('button,[data-act]');
   if(!b){if(e.target.closest('#theCard')&&!shown)flip();return}
   if(b.dataset.say&&cur)return speak(b.dataset.say==='m'?cur.zh:(cur.yue||cur.zh),b.dataset.say);
@@ -373,7 +375,9 @@ $('#stage').addEventListener('click',e=>{const b=e.target.closest('button,[data-
 document.addEventListener('keydown',e=>{if($('#review').hidden||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(e.key===' '||e.key==='Enter'){if(!shown){e.preventDefault();flip()}else if(practice){e.preventDefault();queue.shift();shown=false;renderReview()}}
   else if(shown&&!practice&&'1234'.includes(e.key))doGrade(+e.key-1)});
-$('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));shown=false;renderReview();autoEar()});
+$('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#frontPyWrap').hidden=set.dir!=='zh';shown=false;renderReview();autoEar()});
+$('#frontPy').checked=set.frontPy;$('#frontPyWrap').hidden=set.dir!=='zh';
+$('#frontPy').onchange=e=>{set.frontPy=e.target.checked;saveSet();renderReview()};
 
 /* ---------- word list ---------- */
 let filt='all';
@@ -439,17 +443,19 @@ $('#addBtn').onclick=$('#addFromReview').onclick=()=>openWord();
 /* ---------- bulk add & restore ---------- */
 let bulkMode='bulk';
 function openBulk(mode,text){bulkMode=mode;const r=mode==='restore';$('#bfTitle').textContent=r?'Restore from backup':'Bulk add';
-  $('#bfHelp').innerHTML=r?(text?'Copying was blocked here, so the backup is below: select it all and copy it yourself.':'Paste a backup you copied earlier. Words with the same id are updated; nothing is deleted.'):'One word per line: <b>Chinese | English | Cantonese (optional)</b>. Pinyin is added automatically. Example: <span style="font-family:var(--han)">喜欢 | to like | 鍾意</span>';
-  $('#bfLabel').textContent=r?'Backup text':'Words';$('#bfFileWrap').hidden=!r||!!text;$('#bfFile').value='';$('#bfText').value=text||'';$('#bfGo').textContent=r?(text?'Done':'Restore'):'Add words';$('#dlg2').showModal()}
+  $('#bfHelp').innerHTML=r?(text?'Copying was blocked here, so the backup is below: select it all and copy it yourself.':'Paste a backup you copied earlier. Words with the same id are updated; nothing is deleted.'):'One word per line: <b>Chinese | English | Cantonese | Jyutping | Note</b>. Only the first two are needed. Tabs work too, so you can paste columns from a spreadsheet. Pinyin is added automatically, and words already in your list are skipped. Example: <span style="font-family:var(--han)">喜欢 | to like | 鍾意 | zung1 ji3</span>';
+  $('#bfLabel').textContent=r?'Backup text':'Words';$('#bfFileWrap').hidden=!!text;$('#bfFileLabel').textContent=r?'Or choose a backup file':'Or choose a text file (.txt, .tsv)';$('#bfFile').accept=r?'.json,application/json':'.txt,.tsv,.csv,text/plain';$('#bfFile').value='';$('#bfText').value=text||'';$('#bfGo').textContent=r?(text?'Done':'Restore'):'Add words';$('#dlg2').showModal()}
 $('#bulkBtn').onclick=()=>openBulk('bulk');$('#bfCancel').onclick=()=>$('#dlg2').close();
 $('#bf').addEventListener('submit',e=>{e.preventDefault();const txt=$('#bfText').value.trim();
   if(bulkMode==='restore'){if(!txt||$('#bfGo').textContent==='Done'){$('#dlg2').close();return}
     try{const d=JSON.parse(txt);let n=0;for(const w of d.words||[]){if(w&&w.id&&w.zh){putWord(w);n++}}
       if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});saveStats()}
       buildQueue();renderAll();toast('Restored '+n+' words')}catch{toast('That doesn’t look like a backup');return}}
-  else{let n=0,base=Date.now();for(const line of txt.split('\n')){const [zh,en,yue]=line.split(/\s*[|｜]\s*/).map(s=>(s||'').trim());if(!zh||!en)continue;
-      const a=autoPy(zh);putWord({id:uid(),t:base+n,c:newCard(),zh,en,yue:yue||'',py:a?a.join(' '):'',jp:'',note:'',sents:[]});n++}
-    buildQueue();toast(n?'Added '+n+' words':'No lines matched “Chinese | English”')}
+  else{let n=0,dup=0,base=Date.now();const have=new Set([...S.words.values()].map(w=>w.zh));
+    for(const line of txt.split(/\r?\n/)){const [zh,en,yue,jp,note]=line.split(/\s*[|｜\t]\s*/).map(s=>(s||'').trim());if(!zh||!en)continue;
+      if(have.has(zh)){dup++;continue}have.add(zh);
+      const a=autoPy(zh);putWord({id:uid()+n,t:base+n,c:newCard(),zh,en,yue:yue||'',py:a?a.join(' '):'',jp:jp||'',note:note||'',sents:[]});n++}
+    buildQueue();toast(n||dup?'Added '+n+(n===1?' word':' words')+(dup?' · skipped '+dup+' already in your list':''):'No lines matched “Chinese | English”')}
   $('#dlg2').close()});
 
 /* ---------- starter words (Mandarin vs colloquial Cantonese) ---------- */

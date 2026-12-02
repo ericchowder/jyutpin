@@ -73,7 +73,7 @@ Backups from the earlier Claude-hosted version use the same format.
 
 The script is one block near the end of the file, grouped in sections with `/* ---------- name ---------- */` headers:
 
-- **settings**: per device, in `localStorage['mp.settings']` (new words per day, speech rate, chosen voices, card direction, autoplay, tone colours).
+- **settings**: per device, in `localStorage['mp.settings']` (new words per day, speech rate, chosen voices, card direction, pinyin on the card front, autoplay, tone colours).
 - **pinyin**: `autoPy()` (pinyin-pro), `toneOf()` reads the tone from the diacritics, `ruby()` and `pyLine()` render tone-coloured pinyin.
   If the stored `py` syllable count doesn't match the number of Han characters, the pinyin is shown as a plain line instead of above each character.
 - **speech**: `speak(text, 'm'|'c')`. The Cantonese button reads `yue` if present, otherwise `zh`. Voice pickers live in Progress → Audio.
@@ -85,8 +85,8 @@ The script is one block near the end of the file, grouped in sections with `/* -
 - **guest mode**: a device that has never signed in (`jp.acct` not set) uses `jp.g.*` keys, no outbox, and loads `/library.json` when `/api/data` needs sign-in. Library words get `lib: 1` and keep the guest's own `c`. Once `/api/data` succeeds, it sets `jp.acct` and reloads into account mode. Devices that already had `jp.words` are treated as signed in.
 - **scheduling**: simple SM-2. Grades Again / Hard / Good / Easy. Again requeues the card about 3 cards later.
   New cards per day are capped by `newDays[today]`. Status: new (`due == 0`), learning, mastered (`ivl >= 21` days).
-- **review**: three directions: 中→EN, EN→中, Listen (audio only). Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 random words" doesn't change the schedule.
-- **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese` per line), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
+- **review**: four directions: 中→EN (optional pinyin on the front, `set.frontPy`), EN→中, 粵→普 (shows `yue || zh` and Jyutping and plays Cantonese; you answer in Mandarin), Listen (audio only). All share one schedule per word. Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 random words" doesn't change the schedule.
+- **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
 - Every value from user data goes through `esc()` before it joins HTML. Keep it that way.
 
 ## Design
