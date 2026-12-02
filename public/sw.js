@@ -1,8 +1,8 @@
 // Offline support: always try the network first so updates show up right away,
 // and fall back to the last saved copy when there's no connection.
 // /api requests are never cached; the page keeps its own offline copy of your data.
-const CACHE = "jyutpin-v1";
-const SHELL = ["/", "/vendor/pinyin-pro.js", "/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png", "/favicon.png"];
+const CACHE = "jyutpin-v2";
+const SHELL = ["/", "/vendor/pinyin-pro.js", "/core-words.json", "/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png", "/favicon.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

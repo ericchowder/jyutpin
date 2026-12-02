@@ -55,6 +55,8 @@ h2{font-size:22px;line-height:1.1;margin:4px 0 12px;text-wrap:balance}
 .btn.ghost{background:none}
 .btn.sm{min-height:36px;padding:4px 10px;font-size:14px}
 #filt{flex-wrap:wrap}.star,.list .w b .star{color:var(--seal);font-size:inherit}
+.lvl{display:inline-block;font:600 11px/1 "DM Sans",sans-serif;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:3px 5px;vertical-align:4px;margin-left:6px}
+.corelvl{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px;background:var(--soft)}
 .seg button{border:0;background:none;border-radius:9px;padding:6px 12px;min-height:38px;font-size:14px;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -95,7 +97,7 @@ ruby{padding:0 .14em}ruby rt{font-family:"DM Sans",sans-serif;font-size:11px;fon
 .list li{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
 .list .w{flex:1;cursor:pointer;background:none;border:0;text-align:left;padding:0}
 .list .w b{font:700 22px/1.2 var(--han);margin-right:8px}
-.list .w span{display:block;font-size:14px;color:var(--mute)}.list .w span span,.list .w b span{display:inline}
+.list .w span{display:block;font-size:14px;color:var(--mute)}.list .w span span,.list .w b span{display:inline}.list .w b .lvl{display:inline-block;font-size:11px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--line)}
 .dot.l{background:#e0a325}.dot.m{background:var(--t2)}
 .iconbtn{border:1px solid var(--line);background:var(--soft);border-radius:999px;width:40px;height:40px;font:700 15px/1 var(--han);flex:none}
@@ -157,7 +159,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 
 <section id="words" hidden>
 <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Your words</h2>
-<div class="row"><button class="btn sm" id="bulkBtn">Bulk add</button><button class="btn sm primary" id="addBtn">+ Add word</button></div></div>
+<div class="row"><button class="btn sm" id="coreBtn">Core words</button><button class="btn sm" id="bulkBtn">Bulk add</button><button class="btn sm primary" id="addBtn">+ Add word</button></div></div>
 <input class="search" id="q" type="search" placeholder="Search Chinese, pinyin or English" aria-label="Search words">
 <div class="row" style="margin-top:10px"><div class="seg" id="wtrk" role="group" aria-label="Skill"><button data-k="c" aria-pressed="true">Speaking</button><button data-k="cl" aria-pressed="false">Listening</button></div></div>
 <div class="seg" id="filt" role="group" aria-label="Filter" style="margin-top:8px">
@@ -196,6 +198,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 </fieldset>
 <fieldset><legend>Study</legend>
 <label class="f">New words per day<input type="number" id="npd" min="0" max="100" inputmode="numeric"></label>
+<label class="check"><input type="checkbox" id="coreFirst"> New words: core levels first (1 → 2 → 3, then your own words)</label>
 <label class="check"><input type="checkbox" id="tones"> Colour pinyin by tone</label>
 </fieldset>
 <fieldset><legend>Backup</legend>
@@ -214,6 +217,7 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <label class="f">Cantonese equivalent <span class="small">(optional, e.g. 冇 for 没有)</span><input id="fYue" class="hz" autocomplete="off" lang="zh-HK"></label>
 <label class="f">Jyutping <span class="small">(optional)</span><input id="fJp" autocomplete="off"></label>
 <label class="f">Notes <span class="small">(false friends, usage)</span><input id="fNote" autocomplete="off"></label>
+<label class="f">Level<select id="fLvl"><option value="">None (your own word)</option><option value="1">1 · Basic functional words</option><option value="2">2 · Reasoning, circumstances, decisions</option><option value="3">3 · Nuance, natural expressions</option></select></label>
 <div class="row"><label class="check"><input type="checkbox" id="fFav"> ★ Favourite</label><label class="check"><input type="checkbox" id="fBl"> Backlog (don’t show in reviews)</label></div>
 <p style="margin:4px 0 6px;font-weight:700">Example sentences</p>
 <div id="fSents"></div>
@@ -223,6 +227,13 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <button type="button" class="btn ghost" id="fDel" style="color:var(--t1)">Delete</button>
 <div class="row"><button type="button" class="btn" id="fCancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
 </div>
+</form></dialog>
+
+<dialog id="dlg3"><form method="dialog">
+<h2 style="margin-top:0">Core words</h2>
+<p class="small muted" style="margin-top:0">High-use words in three levels, with verbs and sentence connectors before rarer nouns. Add a level to put its words in your list. New cards then come from level 1 first, then 2, then 3, then your own words.</p>
+<div id="coreList"><p class="muted">Loading…</p></div>
+<div class="row" style="justify-content:flex-end"><button class="btn">Close</button></div>
 </form></dialog>
 
 <dialog id="dlg2"><form id="bf" method="dialog">
@@ -247,7 +258,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
 
 /* ---------- settings (per device) ---------- */
-const set=Object.assign({npd:10,rate:0.85,auto:true,tones:true,dir:'zh',frontPy:false,mVoice:'',cVoice:''},lsGet('mp.settings',{}));
+const set=Object.assign({coreFirst:true,npd:10,rate:0.85,auto:true,tones:true,dir:'zh',frontPy:false,mVoice:'',cVoice:''},lsGet('mp.settings',{}));
 const saveSet=()=>lsSet('mp.settings',set);
 
 /* ---------- pinyin ---------- */
@@ -347,7 +358,7 @@ let queue=[],cur=null,shown=false,practice=false,qk='c';
 const newLeft=k=>Math.max(0,set.npd-((S.stats[NEWK[k]]||{})[today()]||0));
 function buildQueue(){const now=Date.now(),ws=[...S.words.values()],k=rk();qk=k;
   const due=ws.filter(w=>!isBl(w)&&!isNew(w,k)&&!isDone(w,k)&&w[k].due<=now).sort((a,b)=>a[k].due-b[k].due);
-  const fresh=ws.filter(w=>!isBl(w)&&isNew(w,k)).sort((a,b)=>(a.t||0)-(b.t||0)).slice(0,newLeft(k));
+  const fresh=ws.filter(w=>!isBl(w)&&isNew(w,k)).sort((a,b)=>(set.coreFirst?(a.lvl||9)-(b.lvl||9):0)||(a.t||0)-(b.t||0)).slice(0,newLeft(k));
   queue=[...due,...fresh].map(w=>w.id);practice=false}
 function counts(){const now=Date.now(),ws=[...S.words.values()],k=rk();const due=ws.filter(w=>!isBl(w)&&!isNew(w,k)&&!isDone(w,k)&&w[k].due<=now).length;
   const nw=Math.min(ws.filter(w=>!isBl(w)&&isNew(w,k)).length,newLeft(k));
@@ -370,7 +381,7 @@ function renderReview(){counts();const st=$('#stage');
   if(!S.words.size){st.innerHTML=`<div class="card empty"><div class="big">你好</div><h2 style="margin-top:14px">Start your word list</h2><p class="muted">Add words you meet, or load 17 everyday words where Mandarin and colloquial Cantonese differ.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="add">+ Add a word</button><button class="btn" data-act="starter">Load starter words</button></div></div>`;return}
   while(queue.length&&(!S.words.get(queue[0])||(!practice&&isBl(S.words.get(queue[0])))))queue.shift();
   if(!queue.length&&!practice&&!shown)buildQueue();
-  if(!queue.length){cur=null;st.innerHTML=`<div class="card empty"><div class="big">完成</div><h2 style="margin-top:14px">All done for now</h2><p class="muted">${practice?'Practice round finished.':'Come back when more cards are due. Your schedule is saved.'}</p><div class="row" style="justify-content:center"><button class="btn" data-act="practice">Practise 10 random words</button>${[...S.words.values()].some(isFav)?'<button class="btn" data-act="favs">★ Practise favourites</button>':''}<button class="btn" data-act="add">+ Add a word</button></div><p class="small muted">Practice rounds don't change your schedule.</p></div>`;return}
+  if(!queue.length){cur=null;st.innerHTML=`<div class="card empty"><div class="big">完成</div><h2 style="margin-top:14px">All done for now</h2><p class="muted">${practice?'Practice round finished.':'Come back when more cards are due. Your schedule is saved.'}</p><div class="row" style="justify-content:center"><button class="btn" data-act="practice">Practise 10 words</button>${[...S.words.values()].some(isFav)?'<button class="btn" data-act="favs">★ Practise favourites</button>':''}<button class="btn" data-act="add">+ Add a word</button></div><p class="small muted">Practice picks core level 1 first, then 2 and 3, then your own words. It doesn't change your schedule.</p></div>`;return}
   cur=S.words.get(queue[0]);
   st.innerHTML=`<div class="card${shown?' flip':''} ${set.tones?'':'notone'}" id="theCard">${shown?back(cur):front(cur)}</div>`+
   (shown?(practice?`<button class="btn primary show" data-act="next">Next</button>`:`<div class="grades">${['Again','Hard','Good','Easy'].map((l,g)=>`<button class="g${g}" data-g="${g}">${l}<small>${fmtIvl(nextIvl(Object.assign(newCard(),cur[rk()]||{}),g))}</small></button>`).join('')}</div>`)+
@@ -391,11 +402,15 @@ $('#stage').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   else if(a==='fav'&&cur){const on=!isFav(cur);putWord(Object.assign({},cur,{fav:on?1:0}));toast(on?'Added to favourites':'Removed from favourites')}
   else if(a==='backlog'&&cur){const w=cur;queue.shift();putWord(Object.assign({},w,{bl:1}));shown=false;renderReview();autoEar();toast(w.zh+' moved to backlog. Bring it back from Words → Backlog.')}
   else if(a==='favs')practiseFavs();
-  else if(a==='practice'){queue=[...S.words.values()].filter(w=>!isDone(w)&&!isBl(w)).map(w=>w.id).sort(()=>Math.random()-.5).slice(0,10);practice=true;shown=false;renderReview();autoEar()}});
+  else if(a==='practice'){queue=practicePick();practice=true;shown=false;renderReview();autoEar()}});
 document.addEventListener('keydown',e=>{if($('#review').hidden||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(e.key===' '||e.key==='Enter'){if(!shown){e.preventDefault();flip()}else if(practice){e.preventDefault();queue.shift();shown=false;renderReview()}}
   else if(shown&&!practice&&'1234'.includes(e.key))doGrade(+e.key-1)});
 $('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#frontPyWrap').hidden=set.dir!=='zh';if(rk()!==qk)buildQueue();shown=false;renderReview();autoEar()});
+// "Practise 10 words": core level 1 before 2 and 3, then your own words; within each, words you
+// haven't mastered come before mastered ones, shuffled. Mastered-by-hand and backlog words are skipped.
+function practicePick(){return [...S.words.values()].filter(w=>!isDone(w)&&!isBl(w))
+  .map(w=>[w.id,(w.lvl||4)*2+(status(w)==='m'?1:0),Math.random()]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).slice(0,10).map(x=>x[0])}
 function practiseFavs(){const ids=[...S.words.values()].filter(isFav).map(w=>w.id).sort(()=>Math.random()-.5);
   if(!ids.length){toast('No favourites yet. Tap ☆ Favourite on a card, or star words in Words.');return}
   show('review');queue=ids;practice='fav';shown=false;renderReview();autoEar()}
@@ -406,8 +421,8 @@ $('#frontPy').onchange=e=>{set.frontPy=e.target.checked;saveSet();renderReview()
 /* ---------- word list ---------- */
 let filt='all',wt='c';
 function renderWords(){$('#favRow').hidden=filt!=='fav';const term=$('#q').value.trim().toLowerCase();const ws=[...S.words.values()].sort((a,b)=>(b.t||0)-(a.t||0))
-  .filter(w=>filt==='all'||(filt==='fav'?isFav(w):filt==='bl'?isBl(w):!isBl(w)&&status(w,wt)===filt)).filter(w=>!term||[w.zh,w.en,w.py,w.yue,w.jp,(w.py||'').normalize('NFD').replace(/[̀-ͯ]/g,'')].join(' ').toLowerCase().includes(term));
-  $('#wordList').innerHTML=ws.length?ws.map(w=>`<li><span class="dot ${status(w,wt)==='new'?'':status(w,wt)}" title="${TRK[wt]}: ${status(w,wt)==='new'?'New':status(w,wt)==='m'?'Mastered':'Learning'}"></span><button class="w" data-id="${esc(w.id)}"><b>${isFav(w)?'<span class="star" aria-label="Favourite">★</span> ':''}${esc(w.zh)}</b><span>${pyLine(w.zh,w.py)}</span><span>${esc(w.en)}${w.yue?' · 粵 '+esc(w.yue):''}${isBl(w)?' · backlog':''}${isNew(w,wt)?'':isDone(w,wt)?' · mastered, not shown':' · next '+(w[wt].due<=Date.now()?'now':new Date(w[wt].due).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></button><button class="iconbtn" data-p="${esc(w.id)}" aria-label="Play ${esc(w.zh)} in Mandarin">普</button><button class="iconbtn" data-pc="${esc(w.id)}" aria-label="Play ${esc(w.yue||w.zh)} in Cantonese">粵</button></li>`).join('')
+  .filter(w=>filt==='all'||(filt==='fav'?isFav(w):filt==='bl'?isBl(w):!isBl(w)&&status(w,wt)===filt)).filter(w=>!term||[w.zh,w.en,w.py,w.yue,w.jp,w.lvl?'l'+w.lvl:'',(w.py||'').normalize('NFD').replace(/[̀-ͯ]/g,'')].join(' ').toLowerCase().includes(term));
+  $('#wordList').innerHTML=ws.length?ws.map(w=>`<li><span class="dot ${status(w,wt)==='new'?'':status(w,wt)}" title="${TRK[wt]}: ${status(w,wt)==='new'?'New':status(w,wt)==='m'?'Mastered':'Learning'}"></span><button class="w" data-id="${esc(w.id)}"><b>${isFav(w)?'<span class="star" aria-label="Favourite">★</span> ':''}${esc(w.zh)}${w.lvl?`<span class="lvl">L${w.lvl}</span>`:''}</b><span>${pyLine(w.zh,w.py)}</span><span>${esc(w.en)}${w.yue?' · 粵 '+esc(w.yue):''}${isBl(w)?' · backlog':''}${isNew(w,wt)?'':isDone(w,wt)?' · mastered, not shown':' · next '+(w[wt].due<=Date.now()?'now':new Date(w[wt].due).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></button><button class="iconbtn" data-p="${esc(w.id)}" aria-label="Play ${esc(w.zh)} in Mandarin">普</button><button class="iconbtn" data-pc="${esc(w.id)}" aria-label="Play ${esc(w.yue||w.zh)} in Cantonese">粵</button></li>`).join('')
   :`<li class="muted" style="border:0">${S.words.size?'No words match.':'No words yet. Tap “Add word” to start.'}</li>`}
 $('#q').addEventListener('input',renderWords);
 $('#wtrk').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wt=b.dataset.k;$$('#wtrk button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderWords()});
@@ -436,6 +451,7 @@ $('#npd').value=set.npd;$('#rate').value=set.rate;$('#auto').checked=set.auto;$(
 $('#npd').onchange=e=>{set.npd=Math.max(0,Math.min(100,+e.target.value||0));saveSet();buildQueue();renderReview()};
 $('#rate').onchange=e=>{set.rate=+e.target.value;saveSet()};
 $('#auto').onchange=e=>{set.auto=e.target.checked;saveSet()};
+$('#coreFirst').checked=set.coreFirst;$('#coreFirst').onchange=e=>{set.coreFirst=e.target.checked;saveSet();buildQueue();renderReview()};
 $('#tones').onchange=e=>{set.tones=e.target.checked;saveSet();renderAll()};
 $('#mVoice').onchange=e=>{set.mVoice=e.target.value;saveSet()};$('#cVoice').onchange=e=>{set.cVoice=e.target.value;saveSet()};
 $$('[data-test]').forEach(b=>b.onclick=()=>speak(b.dataset.test==='m'?'你好，我在学习普通话。':'你好，我識講廣東話。',b.dataset.test));
@@ -454,7 +470,7 @@ function renderStat(){const el=$('#fStat'),w=editing&&S.words.get(editing.id);el
 $('#fStat').addEventListener('click',e=>{const b=e.target.closest('[data-move]');if(!b||!editing)return;const w=S.words.get(editing.id);if(!w)return;
   const k=b.dataset.k;setMastered(w,b.dataset.move==='m',k);editing=S.words.get(w.id);renderStat();toast(TRK[k]+': '+(b.dataset.move==='m'?'marked as mastered':'back in learning, due now'))});
 function openWord(w){editing=w||null;pyTouched=!!(w&&w.py);$('#wfTitle').textContent=w?'Edit word':'Add a word';
-  $('#fZh').value=w?.zh||'';$('#fEn').value=w?.en||'';$('#fPy').value=w?.py||'';$('#fYue').value=w?.yue||'';$('#fJp').value=w?.jp||'';$('#fNote').value=w?.note||'';$('#fFav').checked=!!w?.fav;$('#fBl').checked=!!w?.bl;
+  $('#fZh').value=w?.zh||'';$('#fEn').value=w?.en||'';$('#fPy').value=w?.py||'';$('#fYue').value=w?.yue||'';$('#fJp').value=w?.jp||'';$('#fNote').value=w?.note||'';$('#fFav').checked=!!w?.fav;$('#fLvl').value=w?.lvl?String(w.lvl):'';$('#fBl').checked=!!w?.bl;
   $('#fSents').innerHTML='';(w?.sents||[]).forEach(sentRow);if(!w)sentRow();$('#fDel').hidden=!w;renderStat();prev();$('#dlg').showModal();if(!w)$('#fZh').focus()}
 function prev(){const zh=$('#fZh').value.trim();if(!pyTouched){const a=autoPy(zh);$('#fPy').value=a?a.join(' '):''}
   $('#fPrev').innerHTML=zh?`<div class="zh ${set.tones?'':'notone'}" style="font-size:28px">${ruby(zh,$('#fPy').value)}</div><button type="button" class="say" id="pv" style="margin:2px 0 4px"><i>普</i>Hear it</button>`:'<span class="small muted">Type Chinese to see pinyin</span>'}
@@ -464,7 +480,7 @@ $('#addSent').onclick=()=>sentRow();$('#fCancel').onclick=()=>$('#dlg').close();
 $('#fDel').onclick=()=>{if(!editing)return;const b=$('#fDel');if(b.dataset.sure){delWord(editing.id);$('#dlg').close();toast('Word deleted')}else{b.dataset.sure=1;b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.sure;b.textContent='Delete'},3000)}};
 $('#wf').addEventListener('submit',e=>{e.preventDefault();const zh=$('#fZh').value.trim(),en=$('#fEn').value.trim();if(!zh||!en)return;
   const sents=[...$$('#fSents .f2')].map(r=>{const i=r.querySelectorAll('input');return{zh:i[0].value.trim(),en:i[1].value.trim()}}).filter(s=>s.zh);
-  const w=Object.assign({},editing||{id:uid(),t:Date.now(),c:newCard()},{zh,en,py:$('#fPy').value.trim(),yue:$('#fYue').value.trim(),jp:$('#fJp').value.trim(),note:$('#fNote').value.trim(),sents,fav:$('#fFav').checked?1:0,bl:$('#fBl').checked?1:0});
+  const w=Object.assign({},editing||{id:uid(),t:Date.now(),c:newCard()},{zh,en,py:$('#fPy').value.trim(),yue:$('#fYue').value.trim(),jp:$('#fJp').value.trim(),note:$('#fNote').value.trim(),sents,fav:$('#fFav').checked?1:0,lvl:+$('#fLvl').value||0,bl:$('#fBl').checked?1:0});
   if(!editing&&[...S.words.values()].some(x=>x.zh===zh))toast('Note: '+zh+' was already in your list');
   putWord(w);if(!editing&&!queue.includes(w.id))buildQueue();$('#dlg').close();if(!editing)toast('Added '+zh)});
 $('#addBtn').onclick=$('#addFromReview').onclick=()=>openWord();
@@ -503,6 +519,22 @@ $('#bf').addEventListener('submit',e=>{e.preventDefault();const txt=$('#bfText')
       const a=autoPy(zh);putWord({id:uid()+n,t:base+n,c:newCard(),zh,en,yue:yue||'',py:a?a.join(' '):'',jp:jp||'',note:note||'',sents:[]});n++}
     buildQueue();toast(n||dup?'Added '+n+(n===1?' word':' words')+(dup?' · skipped '+dup+' already in your list':''):'No lines matched “Chinese | English”')}
   $('#dlg2').close()});
+
+/* ---------- core words (public/core-words.json, loaded when the dialog opens) ---------- */
+let CORE=null;
+async function loadCore(){if(!CORE){const r=await fetch('/core-words.json');if(!r.ok)throw new Error('core');CORE=await r.json()}return CORE}
+function renderCore(){const have=new Set([...S.words.values()].map(w=>w.zh));
+  $('#coreList').innerHTML=CORE.levels.map(L=>{const ws=CORE.words.filter(x=>x[0]===L.lvl),n=ws.filter(x=>have.has(x[1])).length,all=n===ws.length;
+    return `<div class="corelvl"><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div><b>Level ${L.lvl} · ${esc(L.focus)}</b><div class="small muted">${esc(L.goal)}</div><div class="small muted">${n} of ${ws.length} words in your list</div></div>
+    <button type="button" class="btn sm${all?'':' primary'}" data-lvl="${L.lvl}"${all?' disabled':''}>${all?'Added':n?'Add the rest':'Add'}</button></div>
+    <div style="font-family:var(--han);margin-top:6px;line-height:1.7">${ws.map(x=>`<span style="white-space:nowrap">${esc(x[1])}</span>`).join('　')}</div></div>`}).join('')}
+$('#coreBtn').onclick=async()=>{$('#dlg3').showModal();try{await loadCore();renderCore()}catch{$('#coreList').innerHTML='<p class="muted">Couldn’t load the core words. Check your connection and try again.</p>'}};
+$('#coreList').addEventListener('click',e=>{const b=e.target.closest('[data-lvl]');if(!b||!CORE)return;const lvl=+b.dataset.lvl,base=Date.now();
+  const have=new Map([...S.words.values()].map(w=>[w.zh,w]));let n=0,tagged=0;
+  CORE.words.filter(x=>x[0]===lvl).forEach(([,zh,py,en,yue,jp,note,sz,se],i)=>{const old=have.get(zh);
+    if(old){if(!old.lvl){putWord(Object.assign({},old,{lvl}));tagged++}return}
+    putWord({id:uid()+i,t:base+i,c:newCard(),lvl,zh,py,en,yue,jp,note,sents:sz?[{zh:sz,en:se}]:[]});n++});
+  buildQueue();renderCore();toast(`Level ${lvl}: added ${n} word${n===1?'':'s'}`+(tagged?` · tagged ${tagged} you already had`:''))});
 
 /* ---------- starter words (Mandarin vs colloquial Cantonese) ---------- */
 const STARTER=[
