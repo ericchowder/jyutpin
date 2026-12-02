@@ -86,7 +86,7 @@ The script is one block near the end of the file, grouped in sections with `/* -
 - **scheduling**: simple SM-2. Grades Again / Hard / Good / Easy. Again requeues the card about 3 cards later.
   New cards per day are capped by `newDays[today]`. Status: new (`due == 0`), learning, mastered (`ivl >= 21` days).
 - **review**: four directions: 中→EN (optional pinyin on the front, `set.frontPy`), EN→中, 粵→普 (shows `yue || zh` and Jyutping and plays Cantonese; you answer in Mandarin), Listen (audio only). All share one schedule per word. Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 random words" doesn't change the schedule.
-- **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
+- **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **bulk add sentences** (Sentences tab: `Word | Chinese sentence | English` per line; attaches to the word whose `zh` matches, skips sentences already there, leaves unmatched lines in the box), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
 - Every value from user data goes through `esc()` before it joins HTML. Keep it that way.
 
 ## Design

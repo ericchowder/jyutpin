@@ -165,12 +165,12 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 </section>
 
 <section id="sents" hidden>
-<h2>Sentences</h2>
+<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Sentences</h2><button class="btn sm" id="bulkSentBtn">Bulk add sentences</button></div>
 <div class="row" style="margin-bottom:6px">
 <label class="check"><input type="checkbox" id="sPy" checked> Pinyin</label>
 <label class="check"><input type="checkbox" id="sEn" checked> English</label>
 </div>
-<p class="small muted" style="margin:0 0 8px">Add sentences to any word from its edit screen. Turn off English to test yourself.</p>
+<p class="small muted" style="margin:0 0 8px">Add sentences to any word from its edit screen, or many at once with Bulk add sentences. Turn off English to test yourself.</p>
 <div id="sentList"></div>
 </section>
 
@@ -442,15 +442,32 @@ $('#addBtn').onclick=$('#addFromReview').onclick=()=>openWord();
 
 /* ---------- bulk add & restore ---------- */
 let bulkMode='bulk';
-function openBulk(mode,text){bulkMode=mode;const r=mode==='restore';$('#bfTitle').textContent=r?'Restore from backup':'Bulk add';
-  $('#bfHelp').innerHTML=r?(text?'Copying was blocked here, so the backup is below: select it all and copy it yourself.':'Paste a backup you copied earlier. Words with the same id are updated; nothing is deleted.'):'One word per line: <b>Chinese | English | Cantonese | Jyutping | Note</b>. Only the first two are needed. Tabs work too, so you can paste columns from a spreadsheet. Pinyin is added automatically, and words already in your list are skipped. Example: <span style="font-family:var(--han)">喜欢 | to like | 鍾意 | zung1 ji3</span>';
-  $('#bfLabel').textContent=r?'Backup text':'Words';$('#bfFileWrap').hidden=!!text;$('#bfFileLabel').textContent=r?'Or choose a backup file':'Or choose a text file (.txt, .tsv)';$('#bfFile').accept=r?'.json,application/json':'.txt,.tsv,.csv,text/plain';$('#bfFile').value='';$('#bfText').value=text||'';$('#bfGo').textContent=r?(text?'Done':'Restore'):'Add words';$('#dlg2').showModal()}
-$('#bulkBtn').onclick=()=>openBulk('bulk');$('#bfCancel').onclick=()=>$('#dlg2').close();
+const BULK={
+  bulk:{title:'Bulk add',label:'Words',go:'Add words',file:'Or choose a text file (.txt, .tsv)',accept:'.txt,.tsv,.csv,text/plain',
+    help:'One word per line: <b>Chinese | English | Cantonese | Jyutping | Note</b>. Only the first two are needed. Tabs work too, so you can paste columns from a spreadsheet. Pinyin is added automatically, and words already in your list are skipped. Example: <span style="font-family:var(--han)">喜欢 | to like | 鍾意 | zung1 ji3</span>'},
+  sents:{title:'Bulk add sentences',label:'Sentences',go:'Add sentences',file:'Or choose a text file (.txt, .tsv)',accept:'.txt,.tsv,.csv,text/plain',
+    help:'One sentence per line: <b>Word | Chinese sentence | English (optional)</b>. Each sentence is added to the word in your list that matches the first column. Tabs work too. Sentences a word already has are skipped. Example: <span style="font-family:var(--han)">没有 | 我没有时间。 | I don’t have time.</span>'},
+  restore:{title:'Restore from backup',label:'Backup text',go:'Restore',file:'Or choose a backup file',accept:'.json,application/json',
+    help:'Paste a backup you copied earlier. Words with the same id are updated; nothing is deleted.'}};
+function openBulk(mode,text){bulkMode=mode;const m=BULK[mode];$('#bfTitle').textContent=m.title;
+  $('#bfHelp').innerHTML=text?'Copying was blocked here, so the backup is below: select it all and copy it yourself.':m.help;
+  $('#bfLabel').textContent=m.label;$('#bfFileWrap').hidden=!!text;$('#bfFileLabel').textContent=m.file;$('#bfFile').accept=m.accept;$('#bfFile').value='';$('#bfText').value=text||'';$('#bfGo').textContent=text?'Done':m.go;$('#dlg2').showModal()}
+$('#bulkBtn').onclick=()=>openBulk('bulk');$('#bulkSentBtn').onclick=()=>openBulk('sents');$('#bfCancel').onclick=()=>$('#dlg2').close();
 $('#bf').addEventListener('submit',e=>{e.preventDefault();const txt=$('#bfText').value.trim();
   if(bulkMode==='restore'){if(!txt||$('#bfGo').textContent==='Done'){$('#dlg2').close();return}
     try{const d=JSON.parse(txt);let n=0;for(const w of d.words||[]){if(w&&w.id&&w.zh){putWord(w);n++}}
       if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});saveStats()}
       buildQueue();renderAll();toast('Restored '+n+' words')}catch{toast('That doesn’t look like a backup');return}}
+  else if(bulkMode==='sents'){const byZh=new Map();for(const w of S.words.values())if(!byZh.has(w.zh))byZh.set(w.zh,w);
+    const add=new Map(),missed=[];let n=0,dup=0;
+    for(const line of txt.split(/\r?\n/)){if(!line.trim())continue;const [wz,sz,se]=line.split(/\s*[|｜\t]\s*/).map(x=>(x||'').trim());
+      const w=byZh.get(wz);if(!w||!sz){missed.push(line.trim());continue}
+      const list=add.get(w.id)||(w.sents||[]).slice();if(list.some(x=>x.zh===sz)){dup++;continue}
+      list.push({zh:sz,en:se||''});add.set(w.id,list);n++}
+    for(const [id,sents] of add)putWord(Object.assign({},S.words.get(id),{sents}));
+    const msg=(n?'Added '+n+(n===1?' sentence':' sentences'):'No sentences added')+(dup?' · skipped '+dup+' already there':'');
+    if(missed.length){$('#bfText').value=missed.join('\n');$('#bfHelp').innerHTML=esc(msg)+'. <b>These lines are left below because the first column doesn’t match a word in your list</b> (or the sentence is missing). Fix them and add again, or cancel.';toast(msg);return}
+    toast(msg)}
   else{let n=0,dup=0,base=Date.now();const have=new Set([...S.words.values()].map(w=>w.zh));
     for(const line of txt.split(/\r?\n/)){const [zh,en,yue,jp,note]=line.split(/\s*[|｜\t]\s*/).map(s=>(s||'').trim());if(!zh||!en)continue;
       if(have.has(zh)){dup++;continue}have.add(zh);
