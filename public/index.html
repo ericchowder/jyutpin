@@ -107,8 +107,9 @@ ruby{padding:0 .14em}ruby rt{font-family:"DM Sans",sans-serif;font-size:11px;fon
 .stats span{font-size:13px;color:var(--mute)}
 @media(max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bars{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line);padding-top:8px}
-.bars div{flex:1;background:var(--seal);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
-.bars div.z{background:var(--line)}
+.bars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+.bars i{display:block;opacity:.85}.bars i:first-child{border-radius:3px 3px 0 0}
+.bars i.r{background:var(--seal)}.bars i.p{background:var(--t3)}.bars i.z{background:var(--line);height:2px}
 .mix{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:8px 0}
 .mix i{display:block}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
@@ -182,8 +183,9 @@ dialog form{padding:18px;overflow:auto;max-height:90vh}
 <section id="prog" hidden>
 <h2>Progress</h2>
 <div class="stats" id="stats"></div>
-<p class="small muted" style="margin:0">Reviews, last 30 days</p>
-<div class="bars" id="bars" aria-label="Reviews per day, last 30 days"></div>
+<p class="small muted" style="margin:0">Reviews and practice, last 30 days</p>
+<div class="bars" id="bars" aria-label="Reviews and practice per day, last 30 days"></div>
+<div class="legend" style="margin-top:6px"><span style="--c:var(--seal)">Reviews</span><span style="--c:var(--t3)">Practice</span></div>
 <div class="row small muted" style="justify-content:space-between"><span id="b0"></span><span>today</span></div>
 <div style="margin:18px 0"><div id="mix"></div>
 <div class="legend"><span style="--c:var(--line)">New</span><span style="--c:#e0a325">Learning</span><span style="--c:var(--t2)">Mastered (3+ weeks)</span></div></div>
@@ -285,7 +287,7 @@ try{speechSynthesis.onvoiceschanged=loadVoices}catch{}
 // Devices that already hold account data (from before guest mode existed) count as signed in.
 if(!lsGet('jp.acct',false)&&(localStorage.getItem('jp.words')||localStorage.getItem('jp.outbox')))lsSet('jp.acct',true);
 const guest=!lsGet('jp.acct',false),K=guest?'jp.g.':'jp.';
-const S={words:new Map(lsGet(K+'words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{},newDaysL:{}},lsGet(K+'stats',{})),mode:'ready'};
+const S={words:new Map(lsGet(K+'words',[]).map(w=>[w.id,w])),stats:Object.assign({days:{},newDays:{},newDaysL:{},prac:{}},lsGet(K+'stats',{})),mode:'ready'};
 let outbox=guest?[]:lsGet('jp.outbox',[]),flushing=false,kickT,syncState='';
 function saveLocal(){lsSet(K+'words',[...S.words.values()]);lsSet(K+'stats',S.stats);if(!guest)lsSet('jp.outbox',outbox)}
 const SYNC={guest:['Guest · Sign in','You’re using a copy of the shared word list. Your progress is kept on this device only. Tap to sign in and sync.'],ok:['Synced',''],saving:['Saving…',''],offline:['Offline · saved here','Changes are kept on this device and sync when you are back online.'],signin:['Sign in again','Your sign-in expired. Tap to sign in; nothing is lost.'],noaccess:['Login not set up','Turn on Cloudflare Access for this Worker so your words can be saved to your account.']};
@@ -303,7 +305,7 @@ async function api(path,opts){const r=await fetch('/api/'+path,Object.assign({re
   if(r.type==='opaqueredirect'||r.status===403){const e=new Error('signin');e.st='signin';throw e}
   if(r.status===401){const e=new Error('noaccess');e.st='noaccess';throw e}
   if(!r.ok)throw new Error('http '+r.status);return r.json()}
-function mergeStats(s){for(const k of['days','newDays','newDaysL']){S.stats[k]=S.stats[k]||{};for(const[d,n]of Object.entries((s&&s[k])||{}))S.stats[k][d]=Math.max(S.stats[k][d]||0,+n||0)}}
+function mergeStats(s){for(const k of['days','newDays','newDaysL','prac']){S.stats[k]=S.stats[k]||{};for(const[d,n]of Object.entries((s&&s[k])||{}))S.stats[k][d]=Math.max(S.stats[k][d]||0,+n||0)}}
 async function flush(){if(flushing)return;flushing=true;
   try{while(outbox.length){setSync('saving');const o=outbox[0];
       if(o.t==='put'){const chunk=o.words.slice(0,200),sent=new Set(chunk);await api('words',{method:'POST',body:JSON.stringify({words:chunk})});o.words=o.words.filter(w=>!sent.has(w));if(o.words.length){saveLocal();continue}}
@@ -350,7 +352,7 @@ function grade(w,g){const k=rk(),nk=NEWK[k];const c=Object.assign(newCard(),w[k]
   if(g===0){c.lapses+=c.reps?1:0;c.reps=0;c.ivl=0;c.ease=Math.max(1.3,c.ease-.2);c.due=Date.now()+MIN}
   else{c.ivl=iv;c.reps++;c.ease=Math.min(3,Math.max(1.3,c.ease+[0,-.15,0,.15][g]));c.due=Date.now()+iv*DAY}
   const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;if(wasNew){S.stats[nk]=S.stats[nk]||{};S.stats[nk][t]=(S.stats[nk][t]||0)+1}
-  const keys=Object.keys(S.stats.days).sort();while(keys.length>400){const d=keys.shift();for(const x of['days','newDays','newDaysL'])if(S.stats[x])delete S.stats[x][d]}
+  const keys=Object.keys(S.stats.days).sort();while(keys.length>400){const d=keys.shift();for(const x of['days','newDays','newDaysL','prac'])if(S.stats[x])delete S.stats[x][d]}
   saveStats();putWord(Object.assign({},w,{[k]:c}));return g===0}
 
 /* ---------- review session ---------- */
@@ -362,7 +364,7 @@ function buildQueue(){const now=Date.now(),ws=[...S.words.values()],k=rk();qk=k;
   queue=[...due,...fresh].map(w=>w.id);practice=false}
 function counts(){const now=Date.now(),ws=[...S.words.values()],k=rk();const due=ws.filter(w=>!isBl(w)&&!isNew(w,k)&&!isDone(w,k)&&w[k].due<=now).length;
   const nw=Math.min(ws.filter(w=>!isBl(w)&&isNew(w,k)).length,newLeft(k));
-  $('#counts').innerHTML=`<div><b>${due}</b>due</div><div><b>${nw}</b>new today</div><div><b>${S.stats.days[today()]||0}</b>reviewed today</div>`}
+  $('#counts').innerHTML=`<div><b>${due}</b>due</div><div><b>${nw}</b>new today</div><div><b>${S.stats.days[today()]||0}</b>reviewed today</div><div><b>${(S.stats.prac||{})[today()]||0}</b>practised today</div>`}
 function front(w){
   if(set.dir==='en')return `<div class="prompt-en">${esc(w.en)}</div><p class="muted small" style="margin-top:14px">Say it in Mandarin, then flip</p>`;
   if(set.dir==='yue')return `<div class="long" lang="zh-HK">${esc(w.yue||w.zh)}</div>${w.jp?`<p class="yue">${esc(w.jp)}</p>`:''}<div class="audio" style="justify-content:center"><button type="button" class="say c" data-say="c"><i>粵</i>Cantonese</button></div><p class="muted small" style="margin-top:14px">Say it in Mandarin, then flip</p>`;
@@ -397,20 +399,24 @@ $('#stage').addEventListener('click',e=>{const b=e.target.closest('button,[data-
   if(b.dataset.ss&&cur)return speak(cur.sents[+b.dataset.k].zh,b.dataset.ss);
   if(b.dataset.g)return doGrade(+b.dataset.g);
   const a=b.dataset.act;if(a==='flip')flip();else if(a==='add')openWord();else if(a==='edit'&&cur)openWord(cur);else if(a==='starter')loadStarter();
-  else if(a==='next'){queue.shift();shown=false;renderReview();autoEar()}
+  else if(a==='next')practiceNext();
   else if(a==='master'&&cur){const w=cur;queue.shift();setMastered(w,true);shown=false;renderReview();autoEar();toast(w.zh+' marked as mastered for '+TRK[rk()].toLowerCase()+'. Move it back from Words if you change your mind.')}
   else if(a==='fav'&&cur){const on=!isFav(cur);putWord(Object.assign({},cur,{fav:on?1:0}));toast(on?'Added to favourites':'Removed from favourites')}
   else if(a==='backlog'&&cur){const w=cur;queue.shift();putWord(Object.assign({},w,{bl:1}));shown=false;renderReview();autoEar();toast(w.zh+' moved to backlog. Bring it back from Words → Backlog.')}
   else if(a==='favs')practiseFavs();
   else if(a==='practice'){queue=practicePick();practice=true;shown=false;renderReview();autoEar()}});
 document.addEventListener('keydown',e=>{if($('#review').hidden||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
-  if(e.key===' '||e.key==='Enter'){if(!shown){e.preventDefault();flip()}else if(practice){e.preventDefault();queue.shift();shown=false;renderReview()}}
+  if(e.key===' '||e.key==='Enter'){if(!shown){e.preventDefault();flip()}else if(practice){e.preventDefault();practiceNext()}}
   else if(shown&&!practice&&'1234'.includes(e.key))doGrade(+e.key-1)});
 $('#dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set.dir=b.dataset.d;saveSet();$$('#dir button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#frontPyWrap').hidden=set.dir!=='zh';if(rk()!==qk)buildQueue();shown=false;renderReview();autoEar()});
 // "Practise 10 words": words you haven't mastered first (core level 1, 2, 3, then your own words),
 // then mastered ones in the same order; shuffled within each group. Mastered-by-hand and backlog words are skipped.
 function practicePick(){return [...S.words.values()].filter(w=>!isDone(w)&&!isBl(w))
   .map(w=>[w.id,(status(w)==='m'?10:0)+(w.lvl||4),Math.random()]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).slice(0,10).map(x=>x[0])}
+// A practice card counts once you've seen its answer and moved on. Kept apart from reviews (stats.prac).
+function practiceNext(){queue.shift();const t=today();S.stats.prac=S.stats.prac||{};S.stats.prac[t]=(S.stats.prac[t]||0)+1;
+  const keys=Object.keys(S.stats.prac).sort();while(keys.length>400)delete S.stats.prac[keys.shift()];
+  saveStats();shown=false;renderReview();autoEar()}
 function practiseFavs(){const ids=[...S.words.values()].filter(isFav).map(w=>w.id).sort(()=>Math.random()-.5);
   if(!ids.length){toast('No favourites yet. Tap ☆ Favourite on a card, or star words in Words.');return}
   show('review');queue=ids;practice='fav';shown=false;renderReview();autoEar()}
@@ -439,11 +445,11 @@ $('#sentList').addEventListener('click',e=>{const b=e.target.closest('button[dat
 $('#sPy').onchange=$('#sEn').onchange=renderSents;
 
 /* ---------- progress ---------- */
-function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate(d.getDate()-1);for(;;){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(!S.stats.days[k])break;n++;d.setDate(d.getDate()-1)}return n}
+function streak(){let n=0;const d=new Date(),P=S.stats.prac||{},act=k=>S.stats.days[k]||P[k];if(!act(today()))d.setDate(d.getDate()-1);for(;;){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(!act(k))break;n++;d.setDate(d.getDate()-1)}return n}
 function renderProg(){const ws=[...S.words.values()],n=ws.length,cnt=(k,st)=>ws.filter(w=>status(w,k)===st).length;
   $('#stats').innerHTML=[[n,'words'],[cnt('c','m'),'speaking mastered'],[cnt('cl','m'),'listening mastered'],[streak(),'day streak']].map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('');
-  const days=[];for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*DAY);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');days.push([k,S.stats.days[k]||0])}
-  const mx=Math.max(1,...days.map(d=>d[1]));$('#bars').innerHTML=days.map(([k,v])=>`<div class="${v?'':'z'}" style="height:${v?Math.max(4,v/mx*100):2}%" title="${k}: ${v}"></div>`).join('');
+  const days=[];for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*DAY);const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');days.push([k,S.stats.days[k]||0,(S.stats.prac||{})[k]||0])}
+  const mx=Math.max(1,...days.map(d=>d[1]+d[2]));$('#bars').innerHTML=days.map(([k,v,pr])=>`<div title="${k}: ${v} reviewed, ${pr} practised">${v+pr?`${pr?`<i class="p" style="height:${Math.max(2,pr/mx*100)}%"></i>`:''}${v?`<i class="r" style="height:${Math.max(2,v/mx*100)}%"></i>`:''}`:'<i class="z"></i>'}</div>`).join('');
   $('#b0').textContent=new Date(Date.now()-29*DAY).toLocaleDateString(undefined,{month:'short',day:'numeric'});
   $('#mix').innerHTML=Object.entries(TRK).map(([k,name])=>{const m=cnt(k,'m'),l=cnt(k,'l');return `<p class="small muted" style="margin:10px 0 0">${name}</p><div class="mix">${n?`<i style="width:${(n-m-l)/n*100}%;background:var(--line)"></i><i style="width:${l/n*100}%;background:#e0a325"></i><i style="width:${m/n*100}%;background:var(--t2)"></i>`:''}</div>`}).join('');
   renderNote();}
@@ -501,7 +507,7 @@ $('#bulkBtn').onclick=()=>openBulk('bulk');$('#bulkSentBtn').onclick=()=>openBul
 $('#bf').addEventListener('submit',e=>{e.preventDefault();const txt=$('#bfText').value.trim();
   if(bulkMode==='restore'){if(!txt||$('#bfGo').textContent==='Done'){$('#dlg2').close();return}
     try{const d=JSON.parse(txt);let n=0;for(const w of d.words||[]){if(w&&w.id&&w.zh){putWord(w);n++}}
-      if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});S.stats.newDaysL=Object.assign(S.stats.newDaysL||{},d.stats.newDaysL||{});saveStats()}
+      if(d.stats&&d.stats.days){for(const k in d.stats.days)S.stats.days[k]=Math.max(S.stats.days[k]||0,d.stats.days[k]);Object.assign(S.stats.newDays,d.stats.newDays||{});S.stats.newDaysL=Object.assign(S.stats.newDaysL||{},d.stats.newDaysL||{});S.stats.prac=S.stats.prac||{};for(const k in d.stats.prac||{})S.stats.prac[k]=Math.max(S.stats.prac[k]||0,d.stats.prac[k]);saveStats()}
       buildQueue();renderAll();toast('Restored '+n+' words')}catch{toast('That doesn’t look like a backup');return}}
   else if(bulkMode==='sents'){const byZh=new Map();for(const w of S.words.values())if(!byZh.has(w.zh))byZh.set(w.zh,w);
     const add=new Map(),missed=[];let n=0,dup=0;

@@ -43,7 +43,7 @@ Deploy settings in Cloudflare: build command empty, deploy command `npx wrangler
 | `GET /api/data` | `{ words: Word[], stats: Stats }` for the signed-in user |
 | `POST /api/words` | body `{ words: Word[] }`, upsert. **Skips a word if the stored copy has a newer `u`** |
 | `DELETE /api/words/:id` | delete one word |
-| `POST /api/stats` | body `Stats`, **merged per day by taking the max** (`days`, `newDays`, `newDaysL`), returns the merged stats |
+| `POST /api/stats` | body `Stats`, **merged per day by taking the max** (`days`, `newDays`, `newDaysL`, `prac`), returns the merged stats |
 | `GET /api/me` | `{ email }` |
 
 Storage keys inside the DO: `w:<id>` per word, `stats` for the stats object.
@@ -68,7 +68,7 @@ Word = {
   t: number,             // created (ms)
   u: number,             // last modified (ms), used for last-writer-wins on the server
 }
-Stats = { days: { "YYYY-MM-DD": reviews }, newDays: { "YYYY-MM-DD": newSpeakingCards }, newDaysL: { "YYYY-MM-DD": newListeningCards } }  // pruned to 400 days
+Stats = { days: { "YYYY-MM-DD": reviews }, newDays: { "YYYY-MM-DD": newSpeakingCards }, newDaysL: { "YYYY-MM-DD": newListeningCards }, prac: { "YYYY-MM-DD": practiceCards } }  // pruned to 400 days
 ```
 
 Backups (Download / Copy backup) use `{ v: 1, words, stats }`. Restore accepts pasted text or a file.
@@ -95,7 +95,7 @@ The script is one block near the end of the file, grouped in sections with `/* -
   "Move back to learning" in the edit dialog clears `done` and makes the word due now (`ivl = reps = 0`). Grading a word also clears `done`.
 - **review**: four directions: 中→EN (optional pinyin on the front, `set.frontPy`), EN→中, 粵→普 (shows `yue || zh` and Jyutping and plays Cantonese; you answer in Mandarin), Listen (audio only). All share one schedule per word. Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 words" (`practicePick`: unmastered words first, ordered core level 1, 2, 3, then own words; then mastered words in the same order; shuffled within each group) and "★ Practise favourites" (all favourites, shuffled; also in Words → ★ Favourites) don't change the schedule. The card back has ☆ Favourite, Backlog · not now and ✓ Mastered; the edit dialog has Favourite and Backlog checkboxes.
 - **core words**: Words → Core words adds a level from `core-words.json`, skipping words already in the list (and tagging them with the level). With `set.coreFirst` (default on, Progress → Study) new cards are ordered by `lvl` (1→2→3→own), then date added. The level shows as an L1/L2/L3 tag in Words, is searchable as “l1”, and is editable in the word dialog.
-- **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **bulk add sentences** (Sentences tab: `Word | Chinese sentence | English` per line; attaches to the word whose `zh` matches, skips sentences already there, leaves unmatched lines in the box), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
+- **word list**, **sentences**, **progress** (totals, streak counting review or practice days, 30-day chart stacking reviews and practice, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **bulk add sentences** (Sentences tab: `Word | Chinese sentence | English` per line; attaches to the word whose `zh` matches, skips sentences already there, leaves unmatched lines in the box), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
 - Every value from user data goes through `esc()` before it joins HTML. Keep it that way.
 
 ## Design
