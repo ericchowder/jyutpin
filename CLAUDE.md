@@ -61,6 +61,8 @@ Word = {
   sents: [{ zh, en }],   // example sentences (pinyin generated when shown)
   c: { due, ivl, ease, reps, lapses, done? },   // speaking schedule (中→EN, EN→中, 粵→普); due = ms timestamp, 0 = new; done = mastered by hand
   cl?: { same as c },    // listening schedule (Listen mode); missing = new
+  fav?: 0|1,            // favourite: shown with a star, "Practise favourites" uses these
+  bl?: 0|1,             // backlog: left out of reviews and random practice until unchecked
   t: number,             // created (ms)
   u: number,             // last modified (ms), used for last-writer-wins on the server
 }
@@ -89,7 +91,7 @@ The script is one block near the end of the file, grouped in sections with `/* -
   New cards per day are capped by `newDays[today]`. Status: new (`due == 0`), learning, mastered (`ivl >= 21` days, or `c.done`).
   "Mastered · stop showing" on the card back, or "Mark as mastered" in the edit dialog, sets `c.done = 1`: the word leaves reviews and practice for good.
   "Move back to learning" in the edit dialog clears `done` and makes the word due now (`ivl = reps = 0`). Grading a word also clears `done`.
-- **review**: four directions: 中→EN (optional pinyin on the front, `set.frontPy`), EN→中, 粵→普 (shows `yue || zh` and Jyutping and plays Cantonese; you answer in Mandarin), Listen (audio only). All share one schedule per word. Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 random words" doesn't change the schedule.
+- **review**: four directions: 中→EN (optional pinyin on the front, `set.frontPy`), EN→中, 粵→普 (shows `yue || zh` and Jyutping and plays Cantonese; you answer in Mandarin), Listen (audio only). All share one schedule per word. Keyboard: Space/Enter flips, 1–4 grade. "Practise 10 random words" and "★ Practise favourites" (all favourites, shuffled; also in Words → ★ Favourites) don't change the schedule. The card back has ☆ Favourite, Backlog · not now and ✓ Mastered; the edit dialog has Favourite and Backlog checkboxes.
 - **word list**, **sentences**, **progress** (totals, streak, 30-day bar chart, new/learning/mastered mix), **add/edit dialog** (pinyin auto-fills until edited by hand), **bulk add** (`Chinese | English | Cantonese | Jyutping | Note` per line, `|` or tab, paste or a .txt file, skips words already in the list), **bulk add sentences** (Sentences tab: `Word | Chinese sentence | English` per line; attaches to the word whose `zh` matches, skips sentences already there, leaves unmatched lines in the box), **starter words** (17 Mandarin/Cantonese contrast pairs, in `STARTER`).
 - Every value from user data goes through `esc()` before it joins HTML. Keep it that way.
 
